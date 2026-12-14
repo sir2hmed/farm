@@ -4,7 +4,7 @@
   "description": "Palm tree management portal: trees, care log, harvest, costs, roles, English and Arabic",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22.5" },
+  "engines": { "node": "22.x" },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "seed": "node --disable-warning=ExperimentalWarning server/seed.js",

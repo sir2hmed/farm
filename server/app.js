@@ -94,7 +94,8 @@ export function createApp({ db, secret, secureCookie = false, publicDir }) {
   route('POST', '/api/login', 'public', ({ body, req, setCookie }) => {
     const ident = String(body.identifier || '').trim();
     const secretIn = String(body.secret || '');
-    const key = `${req.socket.remoteAddress}|${ident.toLowerCase()}`;
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+    const key = `${ip}|${ident.toLowerCase()}`;
     const a = attempts.get(key) || { n: 0, reset: Date.now() + 15 * 60e3 };
     if (Date.now() > a.reset) { a.n = 0; a.reset = Date.now() + 15 * 60e3; }
     if (a.n >= 8) throw new HttpError(429, 'too_many_attempts');
@@ -539,8 +540,16 @@ export function createApp({ db, secret, secureCookie = false, publicDir }) {
       if (req.method !== 'GET') {
         const ct = String(req.headers['content-type'] || '');
         if (!/application\/json|text\/csv/.test(ct)) throw new HttpError(415, 'unsupported_media_type');
-        const raw = await readBody(req, ct.includes('csv') ? 5e6 : 1e6);
-        body = ct.includes('csv') ? { csv: raw } : (raw ? JSON.parse(raw) : {});
+        if (req.readableEnded) {
+          const pre = req.body;
+          if (ct.includes('csv')) body = { csv: Buffer.isBuffer(pre) ? pre.toString('utf8') : String(pre ?? '') };
+          else if (typeof pre === 'string') body = pre ? JSON.parse(pre) : {};
+          else if (Buffer.isBuffer(pre)) body = pre.length ? JSON.parse(pre.toString('utf8')) : {};
+          else body = pre && typeof pre === 'object' ? pre : {};
+        } else {
+          const raw = await readBody(req, ct.includes('csv') ? 5e6 : 1e6);
+          body = ct.includes('csv') ? { csv: raw } : (raw ? JSON.parse(raw) : {});
+        }
       }
       const cookies = [];
       const setCookie = (name, value, maxAge) => cookies.push(
